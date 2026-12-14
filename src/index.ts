@@ -1,8 +1,8 @@
-import { SearchOptions, SearchResponse, Track } from './@types/model';
+import { Playlist, SearchOptions, SearchResponse, Track } from './@types/model';
 import { AudioDownload, download, downloadAudio, getStreamInfo, StreamInfo } from './lib/download';
 import { getClientId } from './lib/client';
 import { search } from './lib/search';
-import { getTrack } from './lib/track';
+import { getTrack, resolve } from './lib/track';
 
 const CLIENT_ID_KEY = 'soundcloud_client_id';
 const CLIENT_ID_EXP_KEY = 'soundcloud_client_id_exp';
@@ -49,6 +49,13 @@ export class SoundCloud {
 
   public static getTrack = async (url: string, headers: { [key: string]: string } = {}): Promise<Track> =>
     SoundCloud.withClientId(id => getTrack(id, url, headers));
+
+  /**
+   * Any link (also on.soundcloud.com short links): a track, or a playlist / system playlist with complete `tracks`.
+   * Check `kind` ('track' | 'playlist' | 'system-playlist').
+   */
+  public static resolve = async (url: string, headers: { [key: string]: string } = {}): Promise<Track | Playlist> =>
+    SoundCloud.withClientId(id => resolve(id, url, headers));
 
   /** Direct mp3 url of a progressive stream (throws for HLS-only tracks, see getStreamInfo/downloadAudio). */
   public static download = async (url: string, headers: { [key: string]: string } = {}): Promise<string> =>

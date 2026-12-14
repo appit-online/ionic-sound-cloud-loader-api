@@ -13,12 +13,29 @@ export function httpError(prefix: string, e: any): Error & { status?: number } {
   return err;
 }
 
+export const DESKTOP_USER_AGENT =
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
+
+/**
+ * Headers with a desktop User-Agent, whatever the caller passes: with a mobile (or no) UA soundcloud.com answers
+ * 307 -> m.soundcloud.com, whose page has none of the asset bundles that carry the client_id.
+ */
+export function desktopHeaders(headers: { [key: string]: string } = {}): { [key: string]: string } {
+  const merged = buildHeaders(headers);
+  Object.keys(merged)
+    .filter(key => key.toLowerCase() === 'user-agent')
+    .forEach(key => delete merged[key]);
+
+  return { ...merged, 'User-Agent': DESKTOP_USER_AGENT };
+}
+
 export async function getClientId(headers: { [key: string]: string } = {}): Promise<string> {
   const httpClient = new HTTP();
+  const pageHeaders = desktopHeaders(headers);
 
   try {
     // SoundCloud HTML laden
-    const soundCloudDom = (await httpClient.get(soundCloudUrl, {}, buildHeaders(headers))).data as string;
+    const soundCloudDom = (await httpClient.get(soundCloudUrl, {}, pageHeaders)).data as string;
 
     // Script-URLs extrahieren (Attribut-Reihenfolge ist egal)
     const urls: string[] = [];
@@ -29,7 +46,7 @@ export async function getClientId(headers: { [key: string]: string } = {}): Prom
 
     // Die Client-ID steckt in einem der App-Bundles, meist im letzten -> rückwärts suchen
     for (const url of urls.reverse()) {
-      const response = await httpClient.get(url, {}, {});
+      const response = await httpClient.get(url, {}, pageHeaders);
       const matchResult = (response.data as string).match(clientIdRegex);
       if (matchResult !== null) {
         return matchResult[1] as string;
@@ -42,9 +59,9 @@ export async function getClientId(headers: { [key: string]: string } = {}): Prom
   }
 }
 
-export function buildHeaders (options?: any) {
+export function buildHeaders (options?: any): { [key: string]: string } {
   const baseHeaders = {
-    'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+    'User-Agent': DESKTOP_USER_AGENT,
     'Accept': '*/*',
     'Accept-Encoding': 'gzip, deflate, br',
   };
