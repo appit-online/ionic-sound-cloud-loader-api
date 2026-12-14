@@ -145,6 +145,7 @@ export interface Track {
   station_permalink: string;
   monetization_model: string;
   policy: string;
+  track_authorization?: string;
   user: User;
 }
 

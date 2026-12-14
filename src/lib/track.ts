@@ -1,7 +1,7 @@
 import { Playlist, Track, User } from '../@types/model';
 import { apiBaseUrl } from '../config/config';
 import { HTTP } from '@awesome-cordova-plugins/http/ngx';
-import { buildHeaders } from './client';
+import { buildHeaders, httpError } from './client';
 
 export const getTrack = async (
   clientId: string,
@@ -11,7 +11,7 @@ export const getTrack = async (
   try {
     return (await getSingleItemInfo(clientId, url, headers)) as Track;
   } catch (e) {
-    throw new Error('Invalid track url: ' + e);
+    throw e instanceof Error ? e : httpError('Invalid track url', e);
   }
 };
 
@@ -23,12 +23,12 @@ export const getSingleItemInfo = async (
   try {
     const httpClient = new HTTP();
     const cleanedURL = cleanSoundCloudUrl(url);
-    const requestUrl = `${apiBaseUrl}/resolve?url=${cleanedURL}&client_id=${clientId}`;
+    const requestUrl = `${apiBaseUrl}/resolve?url=${encodeURIComponent(cleanedURL)}&client_id=${clientId}`;
 
     const response = await httpClient.get(requestUrl, {}, buildHeaders(headers));
     return JSON.parse(response.data) as Playlist | Track | User;
   } catch (e) {
-    throw new Error('Invalid resolve url: ' + e);
+    throw httpError('Invalid resolve url', e);
   }
 };
 

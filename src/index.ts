@@ -1,25 +1,31 @@
 import { SearchOptions, SearchResponse, Track } from './@types/model';
-import { download } from './lib/download';
+import { AudioDownload, download, downloadAudio, getStreamInfo, StreamInfo } from './lib/download';
 import { getClientId } from './lib/client';
 import { search } from './lib/search';
 import { getTrack } from './lib/track';
 
 const CLIENT_ID_KEY = 'soundcloud_client_id';
 const CLIENT_ID_EXP_KEY = 'soundcloud_client_id_exp';
-const ONE_DAY_MS = 60 * 60 * 1000;
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+
+const storage = (): Storage | undefined => {
+  try { return typeof localStorage !== 'undefined' ? localStorage : undefined; } catch { return undefined; }
+};
 
 export class SoundCloud {
   private static clientId: string | null = null;
+  private static headers: { [key: string]: string } = {};
 
   public static connect = async (headers: { [key: string]: string } = {}, force: boolean = false): Promise<void> => {
+    SoundCloud.headers = headers;
     if (SoundCloud.clientId && !force) {
       return;
     }
 
     // Cache prüfen
     if (!force) {
-      const cachedId = localStorage.getItem(CLIENT_ID_KEY);
-      const cachedExp = localStorage.getItem(CLIENT_ID_EXP_KEY);
+      const cachedId = storage()?.getItem(CLIENT_ID_KEY);
+      const cachedExp = storage()?.getItem(CLIENT_ID_EXP_KEY);
 
       if (cachedId && cachedExp && Date.now() < parseInt(cachedExp, 10)) {
         SoundCloud.clientId = cachedId;
@@ -31,27 +37,48 @@ export class SoundCloud {
     SoundCloud.clientId = await getClientId(headers);
 
     // Cache speichern
-    localStorage.setItem(CLIENT_ID_KEY, SoundCloud.clientId);
-    localStorage.setItem(CLIENT_ID_EXP_KEY, (Date.now() + ONE_DAY_MS).toString());
+    storage()?.setItem(CLIENT_ID_KEY, SoundCloud.clientId);
+    storage()?.setItem(CLIENT_ID_EXP_KEY, (Date.now() + ONE_DAY_MS).toString());
   };
 
   public static search = async (
     searchOptions: SearchOptions,
     headers: { [key: string]: string } = {},
-  ): Promise<SearchResponse> => {
-    this.checkClientId();
-    return search(SoundCloud.clientId as string, searchOptions, headers);
-  };
+  ): Promise<SearchResponse> =>
+    SoundCloud.withClientId(id => search(id, searchOptions, headers));
 
-  public static getTrack = async (url: string, headers: { [key: string]: string } = {}): Promise<Track> => {
-    SoundCloud.checkClientId();
-    return await getTrack(SoundCloud.clientId as string, url, headers);
-  };
+  public static getTrack = async (url: string, headers: { [key: string]: string } = {}): Promise<Track> =>
+    SoundCloud.withClientId(id => getTrack(id, url, headers));
 
-  public static download = async (url: string, headers: { [key: string]: string } = {}): Promise<string> => {
+  /** Direct mp3 url of a progressive stream (throws for HLS-only tracks, see getStreamInfo/downloadAudio). */
+  public static download = async (url: string, headers: { [key: string]: string } = {}): Promise<string> =>
+    SoundCloud.withClientId(id => download(id, url, headers));
+
+  /** Best available stream (progressive or HLS) incl. file extension and preview flag. */
+  public static getStreamInfo = async (url: string, headers: { [key: string]: string } = {}): Promise<StreamInfo> =>
+    SoundCloud.withClientId(id => getStreamInfo(id, url, headers));
+
+  /** Downloads the whole audio into memory (works for HLS too), no backend needed. */
+  public static downloadAudio = async (
+    url: string,
+    headers: { [key: string]: string } = {},
+    onProgress?: (done: number, total: number) => void,
+  ): Promise<AudioDownload> =>
+    SoundCloud.withClientId(id => downloadAudio(id, url, headers, onProgress));
+
+  /** Runs `fn`; if the client_id was revoked (401/403) it fetches a new one and retries once. */
+  private static async withClientId<T>(fn: (clientId: string) => Promise<T>): Promise<T> {
     SoundCloud.checkClientId();
-    return await download(SoundCloud.clientId as string, url, headers);
-  };
+    try {
+      return await fn(SoundCloud.clientId as string);
+    } catch (e: any) {
+      if (e?.status === 401 || e?.status === 403) {
+        await SoundCloud.connect(SoundCloud.headers, true);
+        return await fn(SoundCloud.clientId as string);
+      }
+      throw e;
+    }
+  }
 
   private static checkClientId() {
     if (!SoundCloud.clientId) throw Error('client_id not set. Run .connect() before executing');
@@ -59,3 +86,4 @@ export class SoundCloud {
 }
 
 export * from './@types/model';
+export { AudioDownload, StreamInfo } from './lib/download';

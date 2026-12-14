@@ -220,6 +220,23 @@ const downloadUrl = await SoundCloud.download(url, reqHeaders);
 console.log(downloadUrl);
 // https://cf-media.cdn.com/6adykLZcm.128.mp3?Policy=...
 ```
+
+### Full-length tracks (HLS) and in-app download
+
+Most full tracks are **HLS only**, `SoundCloud.download()` (progressive mp3) throws for them.
+Use `getStreamInfo()` / `downloadAudio()` instead, no backend needed:
+
+```javascript
+const info = await SoundCloud.getStreamInfo(url);
+// { url, protocol: 'progressive' | 'hls', mimeType: 'audio/mp4', extension: 'm4a', preview: false }
+// preview === true: SoundCloud only delivers a ~30s snippet (major label tracks)
+
+// downloads the whole audio into memory (HLS segments are stitched together)
+const audio = await SoundCloud.downloadAudio(url, reqHeaders, (done, total) => console.log(done, total));
+// { data: ArrayBuffer, mimeType, extension: 'm4a' | 'mp3' | 'ogg', preview }
+// -> write audio.data to a file, e.g. with cordova-plugin-file / @capacitor/filesystem
+```
+
 ## License
 
 Apache Version 2.0
