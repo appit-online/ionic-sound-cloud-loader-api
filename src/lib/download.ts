@@ -25,8 +25,12 @@ const extensionFor = (mime: string): 'mp3' | 'm4a' | 'ogg' =>
   /mp4|aac/.test(mime) ? 'm4a' : /ogg|opus/.test(mime) ? 'ogg' : 'mp3';
 
 /** progressive first, then HLS: aac (mp4) > mp3 > opus; the `mpegurl` master playlist is skipped */
+// DRM protected streams ("cbc-encrypted-hls" = FairPlay, "ctr-encrypted-hls" = Widevine/PlayReady): not playable here
+const PLAIN_PROTOCOLS = ['progressive', 'hls'];
+
 function pickTranscoding(track: Track): Transcoding | undefined {
-  const list = (track.media?.transcodings ?? []).filter(t => !/mpegurl/i.test(t.format.mime_type));
+  const list = (track.media?.transcodings ?? [])
+    .filter(t => PLAIN_PROTOCOLS.includes(t.format.protocol) && !/mpegurl/i.test(t.format.mime_type));
   const rank = (t: Transcoding) =>
     (t.format.protocol === 'progressive' ? 0 : 10) +
     (/mp4/.test(t.format.mime_type) ? 0 : /mpeg/.test(t.format.mime_type) ? 1 : 2) +
@@ -61,7 +65,10 @@ export async function getStreamInfo(clientId: string, url: string,
   const transcoding = pickTranscoding(track);
 
   if (!transcoding) {
-    throw new Error('No playable stream found (track not streamable?)');
+    const protectedOnly = (track.media?.transcodings ?? []).some(t => /encrypted/i.test(t.format.protocol));
+    throw new Error(protectedOnly
+      ? 'Track is DRM protected (encrypted streams only), it cannot be played or saved'
+      : 'No playable stream found (track not streamable?)');
   }
 
   const streamUrl = await getM3u8Url(clientId, transcoding.url, headers, track.track_authorization);
